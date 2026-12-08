@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>FINISH PASS - Simple Goal Timing System</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;background:#f2f5f7;color:#17323f}
+header{background:#0b5563;color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:22px;letter-spacing:.06em}
+header .sub{font-size:12px;opacity:.85}
+main{max-width:880px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+button{background:#0b7a8c;color:#fff;border:none;border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.secondary{background:#e3ebee;color:#17323f}
+button.danger{background:#c0392b}
+button.small{padding:6px 10px;font-size:13px;border-radius:8px}
+button.active{background:#083f4d}
+input,select{font-size:16px;padding:10px;border:1px solid #b9c8ce;border-radius:8px;width:100%}
+label{font-size:13px;color:#44606c;display:block;margin:10px 0 4px}
+.hidden{display:none!important}
+.muted{color:#6b828c;font-size:13px}
+.err{color:#c0392b;font-weight:600}
+.ok{color:#1e7d46;font-weight:600}
+.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.listItem{border-bottom:1px solid #e6edef;padding:10px 0}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#e3ebee}
+.pill.fin{background:#d7f0e0;color:#146c43}
+.pill.over{background:#fde2e0;color:#a1261c;font-weight:700}
+.pill.dns,.pill.dnf{background:#f3e2c7;color:#7a4b12}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{background:#e3ebee;color:#17323f}
+.tabs button.active{background:#0b5563;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid #e6edef;padding:7px 6px;text-align:left;white-space:nowrap}
+th{color:#44606c;font-size:12px}
+.bigclock{font-size:40px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.bibdisp{font-size:52px;font-weight:800;text-align:center;letter-spacing:.15em;min-height:64px;font-variant-numeric:tabular-nums}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:420px;margin:10px auto}
+.keypad button{font-size:26px;padding:18px 0;background:#eef4f6;color:#17323f;border:1px solid #cfdde2}
+.keypad button:active{background:#cfe3e8}
+.recordbtn{width:100%;font-size:22px;padding:18px;background:#1e7d46}
+.preview{font-size:20px;text-align:center;min-height:56px;padding:8px}
+.confirm{font-size:22px;font-weight:700;text-align:center;background:#d7f0e0;border-radius:12px;padding:14px;margin:10px 0}
+.banner{background:#fde2e0;color:#a1261c;border-radius:10px;padding:10px 14px;font-weight:700;margin-bottom:10px}
+.btn-main{font-size:22px;font-weight:800;padding:28px 18px;border-radius:14px;line-height:1.3}
+.rowline{display:flex;align-items:center;gap:8px}
+.rowtext{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.rowops{display:flex;gap:6px;flex:0 0 auto;align-items:center}
+.rowops button{white-space:nowrap}
+/* entry tab: fixed grid columns so every row aligns regardless of text length */
+.enrow{display:grid;grid-template-columns:54px minmax(0,1fr) 98px 124px;gap:8px;align-items:center}
+.en-bib{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.en-main{min-width:0;overflow-wrap:anywhere}
+.en-state{min-width:0}
+.en-state .pill{white-space:normal;text-align:center}
+.en-ops{display:flex;gap:6px;min-width:0}
+.en-ops button{flex:1 1 0;min-width:0;padding-left:0;padding-right:0;text-align:center;white-space:nowrap}
+@media (max-width:480px){.enrow{grid-template-columns:42px minmax(0,1fr) 80px 100px;gap:6px}.en-ops{gap:4px}}
+.rec-elapsed{font-size:17px;font-weight:800}
+.rec-goal{font-size:11px;color:#6b828c}
+.course-head{font-size:19px;font-weight:800;margin:22px 0 8px;padding:9px 12px;background:#0b5563;color:#fff;border-radius:10px}
+.course-head:first-child{margin-top:4px}
+td.wrap{white-space:normal;overflow-wrap:anywhere}
+@media (max-width:480px){th,td{padding:6px 4px;font-size:13px}.rec-elapsed{font-size:15px}}
+h2{font-size:19px;margin:4px 0 12px}
+h3{font-size:16px;margin:16px 0 8px}
+#qr-reader{max-width:420px;margin:10px auto}
+#print-area{display:none}
+#print-fallback-bar{display:none}
+body.show-print-fallback #app,body.show-print-fallback header{display:none}
+body.show-print-fallback #print-area{display:block;padding:14px;max-width:880px;margin:0 auto}
+body.show-print-fallback #print-area table{font-size:13px}
+body.show-print-fallback #print-area th,body.show-print-fallback #print-area td{border:1px solid #999;padding:4px 6px}
+body.show-print-fallback #print-area .course-head{background:#0b5563;color:#fff;border:none}
+body.show-print-fallback #print-fallback-bar{display:flex;gap:8px;align-items:center;max-width:880px;margin:0 auto;padding:12px 14px 0}
+@media print{
+  body{background:#fff}
+  header,main,#app,#print-fallback-bar{display:none!important}
+  #print-area{display:block;font-size:12px;color:#000}
+  #print-area table{font-size:12px}
+  #print-area th,#print-area td{border:1px solid #999;padding:4px 6px}
+  #print-area div{overflow:visible!important}
+  #print-area table{width:100%}
+  #print-area thead{display:table-header-group}
+  #print-area table.print-table{page-break-inside:avoid;break-inside:avoid;margin-bottom:12px}
+  #print-area h2{page-break-after:avoid}
+  #print-area .pblock{page-break-before:always}
+  #print-area .pblock.first{page-break-before:auto}
+  #print-area .course-head{background:#fff;color:#000;border:1px solid #999;font-size:15px;margin:14px 0 6px;padding:5px 8px;page-break-after:avoid}
+  #print-area h3{page-break-after:avoid}
+  .print-section{page-break-before:always}
+  .print-section.first{page-break-before:auto}
+  @page{size:A4 portrait;margin:14mm}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>FINISH PASS</h1>
+  <div class="sub">Simple Goal Timing System｜ゴール計測専用</div>
+</header>
+<div id="app">
+<main>
+
+<!-- LOADING (shown until the initial route is decided, so public links never flash the menu) -->
+<section id="view-loading">
+  <div class="card"><p class="muted" style="text-align:center;margin:24px 0">読み込み中…</p></div>
+</section>
+
+<!-- HOME -->
+<section id="view-home" class="hidden">
+  <div class="card">
+    <h2>メニュー</h2>
+    <p class="muted">大会主催者・スタッフの方はこちらから。公開リザルトは専用URLからも直接開けます。</p>
+    <div class="flex" style="flex-direction:column;align-items:stretch">
+      <button class="btn-main" onclick="showView('org-login')">🏁 大会主催者・スタッフ</button>
+      <button class="secondary" onclick="showView('pub-open')">公開リザルトを見る</button>
+    </div>
+    <p style="text-align:center;margin:18px 0 0"><a href="#" onclick="showView('admin-lock');return false" style="color:#44606c;font-size:13px">管理者ログイン</a></p>
+  </div>
+</section>
+
+<!-- PUBLIC OPEN BY CODE -->
+<section id="view-pub-open" class="hidden">
+  <div class="card">
+    <h2>公開リザルト</h2>
+    <label>レース番号</label>
+    <div class="flex" style="flex-wrap:nowrap;gap:2px"><span style="font-size:18px;font-weight:700;padding:10px 2px">FP-</span><input id="pub-code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6桁の数字" oninput="this.value=this.value.replace(/[^0-9]/g,'')" style="flex:1"></div>
+    <p id="pub-open-msg" class="err"></p>
+    <div class="flex"><button onclick="pubOpenByCode()">開く</button><button class="secondary" onclick="showView('home')">戻る</button></div>
+  </div>
+</section>
+
+<!-- ADMIN LOCK -->
+<section id="view-admin-lock" class="hidden">
+  <div class="card">
+    <h2>管理者ログイン</h2>
+    <label>パスワード</label>
+    <input id="admin-master-pass" type="password" autocomplete="current-password">
+    <p id="admin-lock-msg" class="err"></p>
+    <div class="flex"><button onclick="adminUnlock()">ログイン</button><button class="secondary" onclick="showView('home')">戻る</button></div>
+  </div>
+</section>
+
+<!-- ADMIN LIST -->
+<section id="view-admin" class="hidden">
+  <div class="card">
+    <div class="flex"><h2>レース一覧（管理者）</h2><span class="spacer"></span><button class="small secondary" onclick="adminLock()">ログアウト</button></div>
+    <div id="a-race-list">読み込み中…</div>
+  </div>
+  <div class="card">
+    <h2>新規レース作成</h2>
+    <label>レース名 *</label><input id="a-name">
+    <label>開催日 *</label><input id="a-date" type="date">
+    <label>スタート時刻 *</label><input id="a-start" type="time" value="09:00">
+    <div class="flex">
+      <div style="flex:1"><label>制限時間（時間）</label><input id="a-cut-h" type="number" min="0" placeholder="2"></div>
+      <div style="flex:1"><label>制限時間（分）</label><input id="a-cut-m" type="number" min="0" max="59" placeholder="0"></div>
+    </div>
+    <label>主催者パスコード（10桁英数小文字）</label>
+    <div class="flex"><input id="a-pass" style="flex:1" maxlength="10"><button class="secondary" onclick="$('a-pass').value=genPasscode()">自動生成</button></div>
+    <p id="a-create-msg" class="err"></p>
+    <button onclick="adminCreateRace()">レースを作成</button>
+  </div>
+</section>
+
+<!-- ADMIN MANAGE -->
+<section id="view-admin-manage" class="hidden">
+  <div class="card">
+    <div class="flex"><button class="small secondary" onclick="showView('admin')">← 一覧へ</button><span class="spacer"></span><button class="small danger" onclick="adminDeleteRace()">レース削除</button></div>
+    <h2 id="am-title"></h2>
+    <p>レース番号：<strong id="am-code" class="mono"></strong></p>
+    <label>レース名</label><input id="am-name">
+    <div class="flex">
+      <div style="flex:1"><label>開催日</label><input id="am-date" type="date"></div>
+      <div style="flex:1"><label>スタート時刻</label><input id="am-start" type="time"></div>
+    </div>
+    <div class="flex">
+      <div style="flex:1"><label>制限時間（時間）</label><input id="am-cut-h" type="number" min="0"></div>
+      <div style="flex:1"><label>制限時間（分）</label><input id="am-cut-m" type="number" min="0" max="59"></div>
+    </div>
+    <label>主催者パスコード（10桁英数小文字）</label>
+    <div class="flex"><input id="am-pass" style="flex:1" maxlength="10"><button class="secondary" onclick="$('am-pass').value=genPasscode()">自動生成</button></div>
+    <p id="am-msg" class="err"></p>
+    <button onclick="adminSaveRace()">レース情報を保存</button>
+    <h3>公開リザルトURL</h3>
+    <div class="flex"><input id="am-puburl" readonly style="flex:1"><button class="secondary" onclick="copyText($('am-puburl').value)">コピー</button></div>
+    <div id="am-qr" style="margin:10px 0"></div>
+    <div class="flex">
+      <button class="secondary" onclick="adminExportRunners()">選手リストCSV</button>
+      <button class="secondary" onclick="downloadResultsCsv(adminCtx())">リザルトCSV</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>コース（部門）</h2>
+    <p class="muted">ロング／ミドルのように複数のコースがある大会用です。コースが1つだけの大会では登録不要です（未登録でも今まで通り動きます）。リザルトはコースごとに分かれて表示されます。コースを削除すると、そのコースの選手は「未分類」になります。</p>
+    <div id="am-course-list"></div>
+    <label>コース名</label><input id="am-course-label" placeholder="例 ロング">
+    <p id="am-course-msg" class="err"></p>
+    <button id="am-course-btn" onclick="adminSaveCourse()">コースを追加</button> <button class="secondary hidden" id="am-course-cancel" onclick="adminCancelEditCourse()">修正をキャンセル</button>
+  </div>
+  <div class="card">
+    <h2>カテゴリー（年代別）</h2>
+    <div id="am-cat-list"></div>
+    <label>カテゴリー名</label><input id="am-cat-label" placeholder="例 Open">
+    <div class="flex">
+      <div style="flex:1"><label>性別</label><select id="am-cat-gender"><option value="">男女混合</option><option value="male">男子</option><option value="female">女子</option></select></div>
+      <div style="flex:1"><label>年齢下限</label><input id="am-cat-min" type="number" min="0" placeholder="20"></div>
+      <div style="flex:1"><label>年齢上限</label><input id="am-cat-max" type="number" min="0" placeholder="39"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="am-cat-overall" type="checkbox" checked style="width:auto"> 総合に含める</label>
+    <p id="am-cat-msg" class="err"></p>
+    <button id="am-cat-btn" onclick="adminSaveCategory()">カテゴリーを追加</button> <button class="secondary hidden" id="am-cat-cancel" onclick="adminCancelEditCat()">修正をキャンセル</button>
+  </div>
+  <div class="card">
+    <h2>選手登録</h2>
+    <div id="am-runner-list"></div>
+    <div class="flex" style="margin-top:6px"><span class="spacer"></span><button class="small danger" onclick="adminDeleteAllRunners()">選手を全削除</button></div>
+    <h3>手動入力</h3>
+    <div class="flex">
+      <div style="flex:1"><label>ゼッケン</label><input id="am-r-bib"></div>
+      <div style="flex:2"><label>氏名</label><input id="am-r-name"></div>
+    </div>
+    <div class="flex">
+      <div style="flex:1"><label>性別</label><select id="am-r-gender"><option value="male">男子</option><option value="female">女子</option></select></div>
+      <div style="flex:1"><label>年齢（開催日時点）</label><input id="am-r-age" type="number" min="0"></div>
+      <div style="flex:2"><label>所属</label><input id="am-r-team"></div>
+    </div>
+    <div class="flex">
+      <div style="flex:1"><label>コース</label><select id="am-r-course"><option value="">（未分類）</option></select></div>
+    </div>
+    <p id="am-r-msg" class="err"></p>
+    <button id="am-r-btn" onclick="adminSaveRunner()">選手を追加</button> <button class="secondary hidden" id="am-r-cancel" onclick="adminCancelEditRunner()">修正をキャンセル</button>
+    <h3>CSV一括取込</h3>
+    <p class="muted">形式：bib,name,gender,age,team,course（1行目はヘッダー、course列は任意）。<strong>取り込むと現在の選手・ゴール記録は全て削除され、このCSVの内容に置き換わります（全入れ替え）。</strong>CSV内に同じゼッケン番号がある場合はエラーとなり、取り込みは行われません（同姓同名は取り込めます）。course列を使う場合は、先にコースを登録してください（未登録のコース名があるとエラーで中止します）。</p>
+    <input id="am-csv-file" type="file" accept=".csv,text/csv,text/plain">
+    <p id="am-csv-msg"></p>
+    <button class="secondary" onclick="adminImportCsv()">CSVを取り込む</button>
+  </div>
+</section>
+
+<!-- ORG LOGIN -->
+<section id="view-org-login" class="hidden">
+  <div class="card">
+    <h2>主催者ログイン</h2>
+    <label>レース番号</label>
+    <div class="flex" style="flex-wrap:nowrap;gap:2px"><span style="font-size:18px;font-weight:700;padding:10px 2px">FP-</span><input id="o-code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6桁の数字" oninput="this.value=this.value.replace(/[^0-9]/g,'')" style="flex:1"></div>
+    <label>主催者パスコード</label><input id="o-pass" type="password" autocomplete="current-password">
+    <p id="o-login-msg" class="err"></p>
+    <div class="flex"><button onclick="orgLogin()">ログイン</button><button class="secondary" onclick="showView('home')">戻る</button></div>
+  </div>
+</section>
+
+<!-- ORG -->
+<section id="view-org" class="hidden">
+  <div class="card">
+    <div class="flex"><h2 id="org-title" style="margin:0"></h2><span class="spacer"></span><span id="org-state" class="pill"></span></div>
+    <p class="muted" id="org-meta"></p>
+    <div id="org-queue-banner" class="banner hidden"></div>
+    <div class="tabs">
+      <button id="tabbtn-timing" onclick="orgTab('timing')">計測</button>
+      <button id="tabbtn-entry" onclick="orgTab('entry')">エントリー</button>
+      <button id="tabbtn-results" onclick="orgTab('results')">リザルト</button>
+      <button id="tabbtn-settings" onclick="orgTab('settings')">設定・終了</button>
+    </div>
+    <p id="org-msg" class="err"></p>
+
+    <!-- TIMING -->
+    <div id="orgtab-timing">
+      <div class="bigclock" id="tm-clock">--:--:--</div>
+      <p class="muted" style="text-align:center" id="tm-elapsed"></p>
+      <p style="text-align:center" id="tm-progress"></p>
+      <div id="tm-confirm"></div>
+      <div class="bibdisp" id="tm-bibdisp">―</div>
+      <div class="preview" id="tm-preview">ゼッケン番号を入力してください</div>
+      <div class="keypad" id="tm-keypad"></div>
+      <button class="recordbtn" id="tm-record" onclick="timingRecord()" disabled>ゴール記録</button>
+      <div class="flex" style="margin-top:10px">
+        <button class="secondary" id="tm-qrbtn" onclick="qrToggle()">QR読み取り</button>
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="tm-qr-cont" style="width:auto"> QR連続</label>
+        <span class="spacer"></span>
+        <button class="danger" id="tm-undo" onclick="timingUndoLast()">直前の記録を取り消す</button>
+      </div>
+      <div id="qr-reader" class="hidden"></div>
+      <p id="tm-msg" class="err"></p>
+      <h3>最近のゴール（直近15件）</h3>
+      <div id="tm-recent"></div>
+    </div>
+
+    <!-- ENTRY -->
+    <div id="orgtab-entry" class="hidden">
+      <div class="flex">
+        <input id="en-search" placeholder="氏名・ゼッケンで検索" style="flex:1" oninput="orgRenderEntry()">
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="en-unfinished" style="width:auto" onchange="orgRenderEntry()"> 未ゴールのみ</label>
+      </div>
+      <p class="muted" id="en-count"></p>
+      <div id="en-list"></div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="orgtab-results" class="hidden">
+      <div class="tabs" id="res-tabs"></div>
+      <div id="res-body"></div>
+      <h3>記録の手動追加（計測漏れ用）</h3>
+      <div class="flex">
+        <input id="res-add-bib" placeholder="ゼッケン" style="flex:1">
+        <input id="res-add-time" placeholder="ゴール時刻 HH:MM:SS" style="flex:1">
+        <button class="secondary" onclick="orgManualAdd()">追加</button>
+      </div>
+      <div id="res-cancelled"></div>
+      <div class="flex" style="margin-top:12px">
+        <button class="secondary" onclick="downloadResultsCsv(orgCtx())">リザルトCSV</button>
+        <button class="secondary" onclick="printResults(orgCtx())">印刷</button>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div id="orgtab-settings" class="hidden">
+      <div id="set-info"></div>
+      <h3>公開リザルトURL</h3>
+      <div class="flex"><input id="set-puburl" readonly style="flex:1"><button class="secondary" onclick="copyText($('set-puburl').value)">コピー</button></div>
+      <div style="margin-top:16px" class="flex">
+        <button class="danger" id="set-finish-btn" onclick="orgFinishRace()">レースを終了する（リザルト確定）</button>
+        <button class="secondary hidden" id="set-reopen-btn" onclick="orgReopenRace()">レースを再開する</button>
+        <span class="spacer"></span>
+        <button class="secondary" onclick="orgLogout()">ログアウト</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PUBLIC RESULTS -->
+<section id="view-public" class="hidden">
+  <div class="card">
+    <h2 id="pub-title"></h2>
+    <p class="muted" id="pub-meta"></p>
+    <div class="flex">
+      <input id="pub-search" placeholder="ゼッケン・氏名で検索" style="flex:1" oninput="pubRender()">
+      <button class="secondary" onclick="printResults(pubCtx())">印刷</button>
+    </div>
+    <div class="tabs" id="pub-tabs" style="margin-top:12px"></div>
+    <div id="pub-body"></div>
+    <p class="muted" id="pub-updated"></p>
+  </div>
+</section>
+
+</main>
+<footer style="text-align:center;color:#6b828c;font-size:12px;padding:16px">FINISH PASS — 時刻はサーバー時刻で記録されます<br>© 2026 SALLYS RUNNING DEPT. All rights reserved.</footer>
+</div>
+<div id="print-fallback-bar"><button class="secondary" onclick="closePrintFallback()">← 戻る</button><span class="muted">印刷ダイアログが開かない環境のため、印刷用レイアウトを表示しています。ブラウザの共有メニューなどから印刷してください。</span></div>
+<div id="print-area"></div>
+
+<script>
+const SUPABASE_URL='https://slgaaouigvygjdtdfduy.supabase.co';
+const SUPABASE_KEY='sb_publishable_6TfbDwAlaSKZVU-E7vwkMw_cN3DeATZ';
+const ADMIN_MASTER_HASH='a9118ca1b545c91c081078f719f6286f3d82375e357f7cc0630a722ffa83ac45';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function msg(el,text,ok){if(!el)return;el.textContent=text||'';el.className=ok?'ok':'err'}
+function copyText(t){if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>alert('コピーしました'))}
+function genPasscode(){const c='abcdefghijklmnopqrstuvwxyz0123456789';let s='';const a=new Uint32Array(10);crypto.getRandomValues(a);a.forEach(n=>s+=c[n%c.length]);return s}
+function genToken(){const c='abcdefghijklmnopqrstuvwxyz0123456789';let s='';const a=new Uint32Array(16);crypto.getRandomValues(a);a.forEach(n=>s+=c[n%c.length]);return s}
+function pad(n){return String(n).padStart(2,'0')}
+function fmtClock(d){return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())}
+function fmtElapsed(ms){if(ms==null||isNaN(ms))return '―';const neg=ms<0;ms=Math.abs(Math.floor(ms/1000));const h=Math.floor(ms/3600),m=Math.floor(ms%3600/60),s=ms%60;return (neg?'-':'')+h+':'+pad(m)+':'+pad(s)}
+function raceStart(race){return new Date(race.start_at)}
+/* サーバー時刻との差で端末時計を補正する（Supabase応答のDateヘッダーで較正。失敗時は端末時刻のまま） */
+let serverOffsetMs=0;
+async function syncServerTime(){
+  try{
+    const t0=Date.now();
+    const res=await fetch(SUPABASE_URL+'/rest/v1/fp_races?select=id&limit=1',{headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}});
+    const dh=res.headers.get('date');const t1=Date.now();
+    if(dh){const st=new Date(dh).getTime();if(!isNaN(st))serverOffsetMs=st-Math.round((t0+t1)/2)}
+  }catch(e){}
+}
+function serverNow(){return new Date(Date.now()+serverOffsetMs)}
+function startLabel(race){const s=raceStart(race);return (s.getMonth()+1)+'月'+s.getDate()+'日 '+pad(s.getHours())+':'+pad(s.getMinutes())}
+function raceStarted(race){return serverNow()>=raceStart(race)}
+function isOver(race,fin){if(!race.cutoff_minutes)return false;return (new Date(fin.finished_at)-raceStart(race))>race.cutoff_minutes*60000}
+function genderLabel(g){return g==='female'?'女子':'男子'}
+function normGender(v){v=String(v||'').trim().toLowerCase();if(['female','f','女子','女','女性'].includes(v))return 'female';return 'male'}
+function bibSort(a,b){const na=parseFloat(a.bib),nb=parseFloat(b.bib);if(!isNaN(na)&&!isNaN(nb))return na-nb;return String(a.bib).localeCompare(String(b.bib),'ja')}
+function catMatches(cat,runner){if(runner.age==null)return false;if(cat.gender&&cat.gender!==runner.gender)return false;if(cat.min_age!=null&&runner.age<cat.min_age)return false;if(cat.max_age!=null&&runner.age>cat.max_age)return false;return true}
+function runnerCats(runner,cats){return cats.filter(c=>catMatches(c,runner)).sort((a,b)=>a.sort_order-b.sort_order)}
+function mainCat(runner,cats){const m=runnerCats(runner,cats);return m.length?m[0]:null}
+function courseOf(runner,courses){if(!runner||!runner.course_id||!courses)return null;return courses.find(c=>c.id===runner.course_id)||null}
+function courseLabel(runner,courses){const c=courseOf(runner,courses);return c?c.label:''}
+
+/* ---------- results computation (shared) ---------- */
+/* §5 (2026-12-06 revised): DNF = over-cutoff finishers (with time) + retirees (no time).
+   DNF/DNS are integrated into every list (overall / gender / category), not separate sections.
+   Order per list: finishers by time (numeric rank) -> DNF with time by elapsed -> DNF no-time by bib -> DNS by bib. */
+function rowState(race,x){
+  if(x.fin&&x.runner.status==='entered')return isOver(race,x.fin)?'over':'fin';
+  if(x.runner.status==='dnf')return 'dnf';
+  if(x.runner.status==='dns')return 'dns';
+  return 'run';
+}
+function buildResultList(rows){
+  const byTime=(a,b)=>new Date(a.fin.finished_at)-new Date(b.fin.finished_at);
+  const byBib=(a,b)=>bibSort(a.runner,b.runner);
+  const fin=rows.filter(x=>x.state==='fin').sort(byTime);
+  const over=rows.filter(x=>x.state==='over').sort(byTime);
+  const dnf=rows.filter(x=>x.state==='dnf').sort(byBib);
+  const dns=rows.filter(x=>x.state==='dns').sort(byBib);
+  const out=[];
+  fin.forEach((x,i)=>out.push({row:x,disp:i+1}));
+  over.forEach(x=>out.push({row:x,disp:'DNF'}));
+  dnf.forEach(x=>out.push({row:x,disp:'DNF'}));
+  dns.forEach(x=>out.push({row:x,disp:'DNS'}));
+  return out;
+}
+function computeResults(race,runners,finishes,cats,courses){
+  courses=(courses||[]).slice().sort((a,b)=>a.sort_order-b.sort_order);
+  const active=finishes.filter(f=>!f.cancelled_at);
+  const byRunner={};active.forEach(f=>{byRunner[f.runner_id]=f});
+  const rows=runners.map(r=>({runner:r,fin:byRunner[r.id]||null,cat:mainCat(r,cats),catCount:runnerCats(r,cats).length,course:courseOf(r,courses)}));
+  rows.forEach(x=>{x.state=rowState(race,x)});
+  const inOverall=x=>!(x.cat&&x.cat.include_in_overall===false);
+  const ranked=rows.filter(x=>x.state==='fin');
+  const over=rows.filter(x=>x.state==='over');
+  function listsFor(sub){
+    const L={
+      overall:buildResultList(sub.filter(inOverall)),
+      male:buildResultList(sub.filter(x=>x.runner.gender==='male'&&inOverall(x))),
+      female:buildResultList(sub.filter(x=>x.runner.gender==='female'&&inOverall(x))),
+      byCat:{}
+    };
+    cats.forEach(c=>{L.byCat[c.id]=buildResultList(sub.filter(x=>runnerCats(x.runner,cats).some(k=>k.id===c.id)))});
+    return L;
+  }
+  /* Groups: one per course (+ unclassified leftovers). No courses -> a single unlabeled group (legacy behavior). */
+  let groups;
+  if(courses.length){
+    groups=courses.map(c=>({key:'course:'+c.id,label:c.label,lists:listsFor(rows.filter(x=>x.runner.course_id===c.id))}));
+    const rest=rows.filter(x=>!x.course);
+    if(rest.length)groups.push({key:'none',label:'コース未分類',lists:listsFor(rest)});
+  }else{
+    groups=[{key:'all',label:null,lists:listsFor(rows)}];
+  }
+  const overallRank={};
+  groups.forEach(g=>{g.lists.overall.forEach(e=>{if(typeof e.disp==='number')overallRank[e.row.runner.id]={rank:e.disp,group:g.label}})});
+  return {rows,byRunner,ranked,over,lists:groups[0].lists,groups,overallRank,
+    dns:runners.filter(r=>r.status==='dns'),dnf:runners.filter(r=>r.status==='dnf'),
+    cancelled:finishes.filter(f=>f.cancelled_at)};
+}
+function recCell(x,race){return '<span class="rec-elapsed">'+fmtElapsed(new Date(x.fin.finished_at)-raceStart(race))+'</span><br><span class="rec-goal">'+fmtClock(new Date(x.fin.finished_at))+'</span>'}
+const RESULT_HEAD='<tr><th>順位</th><th>ゼッケン</th><th>氏名</th><th>性別</th><th>カテゴリー</th><th>所属</th><th>記録</th></tr>';
+function resultRowHtml(e,race){
+  const x=e.row;const hasRec=x.fin&&(x.state==='fin'||x.state==='over');
+  return '<tr><td>'+e.disp+'</td><td>'+esc(x.runner.bib)+'</td><td class="wrap">'+esc(x.runner.name)+'</td><td>'+genderLabel(x.runner.gender)+'</td><td class="wrap">'+esc(x.cat?x.cat.label:'')+'</td><td class="wrap">'+esc(x.runner.team||'')+'</td><td>'+(hasRec?recCell(x,race):'')+'</td></tr>';
+}
+function resultTableHtml(list,race){
+  if(!list.length)return '<p class="muted">まだ記録がありません。</p>';
+  return '<div style="overflow-x:auto"><table><thead>'+RESULT_HEAD+'</thead><tbody>'+list.map(e=>resultRowHtml(e,race)).join('')+'</tbody></table></div>';
+}
+/* Print variant: iOS/WKWebView neither repeats thead across pages nor honors
+   break-inside:avoid on tables. So the print layout is built as page blocks:
+   every block starts on a fresh page (page-break-before) and holds at most
+   PRINT_CHUNK rows, small enough to fit one page with its own header row.
+   Section/group headings travel inside the first block of their list. */
+const PRINT_CHUNK=16;
+function printChunkTable(chunk,race){
+  if(!chunk.length)return '<p>まだ記録がありません。</p>';
+  return '<table class="print-table"><thead>'+RESULT_HEAD+'</thead><tbody>'+chunk.map(e=>resultRowHtml(e,race)).join('')+'</tbody></table>';
+}
+function printBlocks(ctx,mode,sectionTitle,firstChunk){
+  const {race,runners,finishes,cats,courses}=ctx;const res=computeResults(race,runners,finishes,cats,courses);
+  const grouped=res.groups.length>1||!!(res.groups[0]&&res.groups[0].label);
+  const blocks=[];
+  let firstLeft=firstChunk||0;
+  const chunksOf=list=>{const arr=[];let i=0;while(i<list.length){const size=firstLeft>0?firstLeft:PRINT_CHUNK;if(firstLeft>0)firstLeft=0;arr.push(list.slice(i,i+size));i+=size}return arr.length?arr:[[]]};
+  const titleHtml=()=>'<h2>'+esc(sectionTitle)+'</h2>';
+  if(mode==='cats'){
+    if(!cats.length)return [];
+    res.groups.forEach(g=>{
+      let groupFirst=true;
+      cats.slice().sort((a,b)=>a.sort_order-b.sort_order).forEach(c=>{
+        const list=g.lists.byCat[c.id]||[];
+        if(!list.length)return;
+        chunksOf(list).forEach((ch,ci)=>{
+          let head='';
+          if(!blocks.length)head+=titleHtml();
+          if(groupFirst&&grouped)head+='<div class="course-head">'+esc(g.label)+'</div>';
+          if(ci===0)head+='<h3>'+esc(c.label)+(c.gender?'（'+genderLabel(c.gender)+'）':'')+'</h3>';
+          blocks.push(head+printChunkTable(ch,race));
+          groupFirst=false;
+        });
+      });
+    });
+    if(!blocks.length)blocks.push(titleHtml()+'<p>カテゴリー別の記録はまだありません。</p>');
+    return blocks;
+  }
+  if(mode==='overall'||mode==='male'||mode==='female'){
+    res.groups.forEach(g=>{
+      chunksOf(g.lists[mode]).forEach((ch,ci)=>{
+        let head='';
+        if(!blocks.length)head+=titleHtml();
+        if(ci===0&&grouped)head+='<div class="course-head">'+esc(g.label)+'</div>';
+        blocks.push(head+printChunkTable(ch,race));
+      });
+    });
+    return blocks;
+  }
+  return [];
+}
+function resultsSectionsHtml(ctx,mode){
+  const {race,runners,finishes,cats,courses}=ctx;const res=computeResults(race,runners,finishes,cats,courses);
+  const grouped=res.groups.length>1||!!(res.groups[0]&&res.groups[0].label);
+  if(mode==='cats'){
+    if(!cats.length)return '<p class="muted">カテゴリーが設定されていません。</p>';
+    /* 対象者のいないカテゴリー（見出しだけの空リスト）は表示しない */
+    let h='';
+    res.groups.forEach(g=>{
+      let gh='';
+      cats.slice().sort((a,b)=>a.sort_order-b.sort_order).forEach(c=>{
+        const list=g.lists.byCat[c.id]||[];
+        if(!list.length)return;
+        gh+='<h3>'+esc(c.label)+(c.gender?'（'+genderLabel(c.gender)+'）':'')+'</h3>'+resultTableHtml(list,race);
+      });
+      if(gh)h+=(grouped?'<div class="course-head">'+esc(g.label)+'</div>':'')+gh;
+    });
+    return h||'<p class="muted">カテゴリー別の記録はまだありません。</p>';
+  }
+  if(mode==='overall'||mode==='male'||mode==='female'){
+    let h='';
+    res.groups.forEach(g=>{
+      if(grouped)h+='<div class="course-head">'+esc(g.label)+'</div>';
+      h+=resultTableHtml(g.lists[mode],race);
+    });
+    return h;
+  }
+  return '';
+}
+function downloadResultsCsv(ctx){
+  const {race,runners,finishes,cats,courses}=ctx;const res=computeResults(race,runners,finishes,cats,courses);
+  let csv='course,rank,bib,name,gender,category,team,finish_time,elapsed,status\n';
+  res.groups.forEach(g=>{
+    g.lists.overall.forEach(e=>{const x=e.row;const hasRec=x.fin&&(x.state==='fin'||x.state==='over');
+      const st=x.state==='fin'?'':x.state==='dns'?'DNS':'DNF';
+      csv+=[g.label||'',e.disp,x.runner.bib,'"'+String(x.runner.name).replace(/"/g,'""')+'"',genderLabel(x.runner.gender),x.cat?x.cat.label:'',x.runner.team||'',hasRec?fmtClock(new Date(x.fin.finished_at)):'',hasRec?fmtElapsed(new Date(x.fin.finished_at)-raceStart(race)):'',st].join(',')+'\n'});
+  });
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=race.race_code+'_results.csv';a.click();URL.revokeObjectURL(a.href);
+}
+let printDialogFired=false;
+window.addEventListener('beforeprint',()=>{printDialogFired=true});
+function closePrintFallback(){document.body.classList.remove('show-print-fallback');window.scrollTo(0,0)}
+function printResults(ctx){
+  const {race,cats}=ctx;
+  const title='<h1 style="font-size:18px">'+esc(race.name)+' リザルト</h1>'
+    +'<p>開催日：'+esc(race.race_date)+'／スタート：'+fmtClock(raceStart(race))+(race.cutoff_minutes?'／制限時間：'+Math.floor(race.cutoff_minutes/60)+'時間'+(race.cutoff_minutes%60?race.cutoff_minutes%60+'分':''):'／制限時間なし')+'／'+(race.finished_at?'確定':'速報')+'／印刷：'+new Date().toLocaleString('ja-JP')+'</p>';
+  let blocks=[];
+  const modes=[['overall','総合'],['male','男子'],['female','女子']];
+  modes.forEach((m,mi)=>{blocks=blocks.concat(printBlocks(ctx,m[0],m[1],mi===0?13:0))});
+  if(cats.length)blocks=blocks.concat(printBlocks(ctx,'cats','カテゴリー別'));
+  if(!blocks.length)blocks=['<p>まだ記録がありません。</p>'];
+  blocks[0]=title+blocks[0];
+  $('print-area').innerHTML=blocks.map((b,i)=>'<div class="pblock'+(i===0?' first':'')+'">'+b+'</div>').join('');
+  printDialogFired=false;
+  window.print();
+  /* アプリ内ブラウザ等、印刷ダイアログが開かない環境では印刷用レイアウトを画面表示に切り替える */
+  setTimeout(()=>{if(!printDialogFired){document.body.classList.add('show-print-fallback');window.scrollTo(0,0)}},900);
+}
+function parseTimeOnDate(race,str){
+  const m=String(str||'').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);if(!m)return null;
+  const iso=race.race_date+'T'+pad(+m[1])+':'+pad(+m[2])+':'+pad(+(m[3]||0))+'+09:00';
+  const d=new Date(iso);return isNaN(d)?null:d;
+}
+async function readFileText(file){
+  if(!file)return null;
+  const buf=await file.arrayBuffer();
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){return new TextDecoder('shift_jis').decode(buf)}
+}
+function parseCsv(text){
+  const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c==='"')q=true;
+    else if(c===','){row.push(cur);cur=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cur);cur='';if(row.length>1||row[0]!=='')rows.push(row);row=[]}
+    else cur+=c}
+  if(cur!==''||row.length){row.push(cur);rows.push(row)}
+  return rows;
+}
+</script>
+
+<script>
+/* ---------- view switching ---------- */
+const VIEWS=['loading','home','pub-open','admin-lock','admin','admin-manage','org-login','org','public'];
+function showView(v){
+  if((v==='admin'||v==='admin-manage')&&!isAdminUnlocked())v='admin-lock';
+  VIEWS.forEach(x=>$('view-'+x).classList.toggle('hidden',x!==v));
+  window.scrollTo(0,0);
+  if(v==='admin')adminLoadRaces();
+  if(v==='org-login')prefillOrgLogin();
+  if(v==='admin-lock'){try{const sv=localStorage.getItem('fp_admin_pass');if(sv&&!$('admin-master-pass').value)$('admin-master-pass').value=sv}catch(e){}}
+}
+function isAdminUnlocked(){return sessionStorage.getItem('fp_admin_unlocked')==='1'}
+async function adminUnlock(){
+  const input=$('admin-master-pass');const now=Date.now();
+  const lockUntil=parseInt(localStorage.getItem('fp_admin_lock_until')||'0',10);
+  if(lockUntil>now){const min=Math.ceil((lockUntil-now)/60000);return msg($('admin-lock-msg'),'試行回数の上限に達しました。あと約'+min+'分お待ちください')}
+  const val=input.value;if(!val)return msg($('admin-lock-msg'),'パスワードを入力してください');
+  try{
+    const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(val));
+    const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(hex===ADMIN_MASTER_HASH){localStorage.removeItem('fp_admin_fails');localStorage.removeItem('fp_admin_lock_until');sessionStorage.setItem('fp_admin_unlocked','1');try{localStorage.setItem('fp_admin_pass',val)}catch(e){} input.value='';msg($('admin-lock-msg'),'');showView('admin');}
+    else{const fails=parseInt(localStorage.getItem('fp_admin_fails')||'0',10)+1;input.value='';input.focus();
+      if(fails>=5){localStorage.setItem('fp_admin_lock_until',String(now+10*60*1000));localStorage.setItem('fp_admin_fails','0');msg($('admin-lock-msg'),'5回間違えたため、10分間ロックしました')}
+      else{localStorage.setItem('fp_admin_fails',String(fails));msg($('admin-lock-msg'),'パスワードが違います（あと'+(5-fails)+'回で10分間ロックされます）')}}
+  }catch(e){msg($('admin-lock-msg'),'確認中にエラーが発生しました: '+e.message)}
+}
+function adminLock(){sessionStorage.removeItem('fp_admin_unlocked');adminRace=null;showView('home')}
+
+/* ---------- admin ---------- */
+let adminRace=null,adminRunners=[],adminCats=[],adminFinishes=[],adminEditCatId=null,adminEditRunnerId=null,adminCourses=[],adminEditCourseId=null;
+function adminCtx(){return {race:adminRace,runners:adminRunners,finishes:adminFinishes,cats:adminCats,courses:adminCourses}}
+async function adminLoadRaces(){
+  const el=$('a-race-list');el.innerHTML='読み込み中…';
+  const {data,error}=await sb.from('fp_races').select('*').order('created_at',{ascending:false});
+  if(error){el.innerHTML='<div class="err">'+esc(error.message)+'</div>';return}
+  if(!data.length){el.innerHTML='<p class="muted">レースはまだありません。</p>';return}
+  const counts={};
+  const [rn,fn]=await Promise.all([sb.from('fp_runners').select('race_id'),sb.from('fp_finishes').select('race_id').is('cancelled_at',null)]);
+  (rn.data||[]).forEach(r=>{counts[r.race_id]=counts[r.race_id]||{r:0,f:0};counts[r.race_id].r++});
+  (fn.data||[]).forEach(r=>{counts[r.race_id]=counts[r.race_id]||{r:0,f:0};counts[r.race_id].f++});
+  el.innerHTML=data.map(r=>'<div class="listItem rowline"><span class="rowtext"><strong>'+esc(r.name)+'</strong> <span class="pill">'+esc(r.race_code)+'</span> '+(r.finished_at?'<span class="pill fin">終了（確定）</span>':'<span class="pill">開催中</span>')+'<br><span class="muted">'+esc(r.race_date)+'／選手 '+(counts[r.id]?counts[r.id].r:0)+'名／ゴール '+(counts[r.id]?counts[r.id].f:0)+'名</span></span><span class="rowops"><button class="small" onclick="adminOpenRace(\''+r.id+'\')">開く</button></span></div>').join('');
+}
+async function uniqueRaceCode(dateStr){
+  const base='FP-'+dateStr.slice(2,4)+dateStr.slice(5,7)+dateStr.slice(8,10);
+  let code=base,n=2;
+  while(true){const {data}=await sb.from('fp_races').select('id').eq('race_code',code).limit(1);if(!data||!data.length)return code;code=base+'-'+(n++);}
+}
+async function adminCreateRace(){
+  const name=$('a-name').value.trim(),date=$('a-date').value,time=$('a-start').value;
+  const pass=$('a-pass').value.trim();
+  if(!name||!date||!time)return msg($('a-create-msg'),'レース名・開催日・スタート時刻を入力してください');
+  if(!/^[a-z0-9]{10}$/.test(pass))return msg($('a-create-msg'),'主催者パスコードは10桁の英数小文字で入力してください');
+  const cutH=parseInt($('a-cut-h').value||'0',10),cutM=parseInt($('a-cut-m').value||'0',10);
+  const cutoff=(cutH*60+cutM)>0?cutH*60+cutM:null;
+  const code=await uniqueRaceCode(date);
+  const start_at=new Date(date+'T'+time+':00+09:00').toISOString();
+  const {data,error}=await sb.from('fp_races').insert({race_code:code,name,race_date:date,start_at,cutoff_minutes:cutoff,organizer_passcode:pass,public_token:genToken()}).select().single();
+  if(error)return msg($('a-create-msg'),'作成エラー: '+error.message);
+  $('a-name').value='';msg($('a-create-msg'),'レースを作成しました: '+code,true);
+  adminOpenRace(data.id);
+}
+async function adminOpenRace(id){
+  const {data,error}=await sb.from('fp_races').select('*').eq('id',id).single();
+  if(error)return alert('エラー: '+error.message);
+  adminRace=data;showView('admin-manage');
+  $('am-title').textContent=data.name;$('am-code').textContent=data.race_code;
+  $('am-name').value=data.name;$('am-date').value=data.race_date;
+  $('am-start').value=pad(raceStart(data).getHours())+':'+pad(raceStart(data).getMinutes());
+  $('am-cut-h').value=data.cutoff_minutes?Math.floor(data.cutoff_minutes/60):'';
+  $('am-cut-m').value=data.cutoff_minutes?data.cutoff_minutes%60:'';
+  $('am-pass').value=data.organizer_passcode;
+  $('am-puburl').value=location.origin+location.pathname+'?r='+data.public_token;
+  const qrEl=$('am-qr');qrEl.innerHTML='';
+  try{new QRCode(qrEl,{text:$('am-puburl').value,width:128,height:128})}catch(e){}
+  await adminReloadAll();
+}
+async function adminReloadAll(){
+  if(!adminRace)return;
+  const [c,r,f,co]=await Promise.all([
+    sb.from('fp_categories').select('*').eq('race_id',adminRace.id).order('sort_order'),
+    sb.from('fp_runners').select('*').eq('race_id',adminRace.id),
+    sb.from('fp_finishes').select('*').eq('race_id',adminRace.id).order('finished_at'),
+    sb.from('fp_courses').select('*').eq('race_id',adminRace.id).order('sort_order')]);
+  adminCats=c.data||[];adminRunners=(r.data||[]).sort((a,b)=>((a.sort_order==null?9999:a.sort_order)-(b.sort_order==null?9999:b.sort_order))||bibSort(a,b));adminFinishes=f.data||[];adminCourses=co.data||[];
+  adminRenderCourses();adminRenderCats();adminRenderRunners();
+}
+function adminRenderCats(){
+  const sorted=adminCats.slice().sort((a,b)=>a.sort_order-b.sort_order);
+  $('am-cat-list').innerHTML=sorted.length?sorted.map((c,idx)=>'<div class="listItem rowline"><span class="rowtext"><strong>'+esc(c.label)+'</strong> <span class="muted">'+(c.gender?genderLabel(c.gender):'男女混合')+'／'+(c.min_age==null?'':c.min_age+'歳')+'〜'+(c.max_age==null?'':c.max_age+'歳')+'／総合に'+(c.include_in_overall?'含める':'含めない')+'</span></span><span class="rowops">'+(idx>0?'<button class="small secondary" onclick="adminMoveCat(\''+c.id+'\',-1)">↑</button>':'')+(idx<sorted.length-1?'<button class="small secondary" onclick="adminMoveCat(\''+c.id+'\',1)">↓</button>':'')+'<button class="small secondary" onclick="adminEditCat(\''+c.id+'\')">修正</button><button class="small danger" onclick="adminDelCat(\''+c.id+'\')">削除</button></span></div>').join(''):'<p class="muted">カテゴリーはまだありません。</p>';
+}
+async function adminSaveCategory(){
+  const label=$('am-cat-label').value.trim();if(!label)return msg($('am-cat-msg'),'カテゴリー名を入力してください');
+  const gender=$('am-cat-gender').value||null;
+  const min=$('am-cat-min').value===''?null:parseInt($('am-cat-min').value,10);
+  const max=$('am-cat-max').value===''?null:parseInt($('am-cat-max').value,10);
+  if(adminCats.some(c=>c.id!==adminEditCatId&&c.label===label&&(c.gender||null)===gender))return msg($('am-cat-msg'),'同じカテゴリーが既にあります');
+  const vals={label,gender,min_age:min,max_age:max,include_in_overall:$('am-cat-overall').checked};
+  if(adminEditCatId){
+    const {error}=await sb.from('fp_categories').update(vals).eq('id',adminEditCatId);
+    if(error)return msg($('am-cat-msg'),'修正エラー: '+error.message);
+    adminCancelEditCat();msg($('am-cat-msg'),'修正しました',true);adminReloadAll();return;
+  }
+  const nextOrder=adminCats.reduce((m,c)=>Math.max(m,c.sort_order),-1)+1;
+  const {error}=await sb.from('fp_categories').insert({race_id:adminRace.id,...vals,sort_order:nextOrder});
+  if(error)return msg($('am-cat-msg'),'追加エラー: '+error.message);
+  $('am-cat-label').value='';$('am-cat-min').value='';$('am-cat-max').value='';msg($('am-cat-msg'),'追加しました',true);adminReloadAll();
+}
+function adminEditCat(id){
+  const c=adminCats.find(x=>x.id===id);if(!c)return;
+  adminEditCatId=id;
+  $('am-cat-label').value=c.label;$('am-cat-gender').value=c.gender||'';
+  $('am-cat-min').value=c.min_age==null?'':c.min_age;$('am-cat-max').value=c.max_age==null?'':c.max_age;
+  $('am-cat-overall').checked=!!c.include_in_overall;
+  $('am-cat-btn').textContent='修正を保存';$('am-cat-cancel').classList.remove('hidden');
+  msg($('am-cat-msg'),'カテゴリー「'+c.label+'」を修正中です');
+  $('am-cat-label').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function adminCancelEditCat(){
+  adminEditCatId=null;
+  $('am-cat-label').value='';$('am-cat-gender').value='';$('am-cat-min').value='';$('am-cat-max').value='';$('am-cat-overall').checked=true;
+  $('am-cat-btn').textContent='カテゴリーを追加';$('am-cat-cancel').classList.add('hidden');msg($('am-cat-msg'),'');
+}
+async function adminMoveCat(id,dir){
+  const sorted=adminCats.slice().sort((a,b)=>a.sort_order-b.sort_order);
+  const i=sorted.findIndex(c=>c.id===id);const j=i+dir;
+  if(i<0||j<0||j>=sorted.length)return;
+  const a=sorted[i],b=sorted[j];
+  const e1=await sb.from('fp_categories').update({sort_order:b.sort_order}).eq('id',a.id);
+  if(e1.error)return alert(e1.error.message);
+  const e2=await sb.from('fp_categories').update({sort_order:a.sort_order}).eq('id',b.id);
+  if(e2.error)return alert(e2.error.message);
+  adminReloadAll();
+}
+async function adminDelCat(id){if(!confirm('このカテゴリーを削除しますか？'))return;const {error}=await sb.from('fp_categories').delete().eq('id',id);if(error)return alert(error.message);if(id===adminEditCatId)adminCancelEditCat();adminReloadAll()}
+function adminRenderCourses(){
+  const sorted=adminCourses.slice().sort((a,b)=>a.sort_order-b.sort_order);
+  $('am-course-list').innerHTML=sorted.length?sorted.map((c,idx)=>{const n=adminRunners.filter(r=>r.course_id===c.id).length;return '<div class="listItem rowline"><span class="rowtext"><strong>'+esc(c.label)+'</strong> <span class="muted">選手 '+n+' 名</span></span><span class="rowops">'+(idx>0?'<button class="small secondary" onclick="adminMoveCourse(\''+c.id+'\',-1)">↑</button>':'')+(idx<sorted.length-1?'<button class="small secondary" onclick="adminMoveCourse(\''+c.id+'\',1)">↓</button>':'')+'<button class="small secondary" onclick="adminEditCourse(\''+c.id+'\')">修正</button><button class="small danger" onclick="adminDelCourse(\''+c.id+'\')">削除</button></span></div>'}).join(''):'<p class="muted">コースはまだありません（1コースの大会では不要です）。</p>';
+  const sel=$('am-r-course');const cur=sel.value;
+  sel.innerHTML='<option value="">（未分類）</option>'+sorted.map(c=>'<option value="'+c.id+'">'+esc(c.label)+'</option>').join('');
+  sel.value=cur||'';
+}
+async function adminSaveCourse(){
+  const label=$('am-course-label').value.trim();if(!label)return msg($('am-course-msg'),'コース名を入力してください');
+  if(adminCourses.some(c=>c.id!==adminEditCourseId&&c.label===label))return msg($('am-course-msg'),'同じコースが既にあります');
+  if(adminEditCourseId){
+    const {error}=await sb.from('fp_courses').update({label}).eq('id',adminEditCourseId);
+    if(error)return msg($('am-course-msg'),'修正エラー: '+error.message);
+    adminCancelEditCourse();msg($('am-course-msg'),'修正しました',true);adminReloadAll();return;
+  }
+  const nextOrder=adminCourses.reduce((m,c)=>Math.max(m,c.sort_order),-1)+1;
+  const {error}=await sb.from('fp_courses').insert({race_id:adminRace.id,label,sort_order:nextOrder});
+  if(error)return msg($('am-course-msg'),'追加エラー: '+error.message);
+  $('am-course-label').value='';msg($('am-course-msg'),'追加しました',true);adminReloadAll();
+}
+function adminEditCourse(id){
+  const c=adminCourses.find(x=>x.id===id);if(!c)return;
+  adminEditCourseId=id;
+  $('am-course-label').value=c.label;
+  $('am-course-btn').textContent='修正を保存';$('am-course-cancel').classList.remove('hidden');
+  msg($('am-course-msg'),'コース「'+c.label+'」を修正中です');
+  $('am-course-label').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function adminCancelEditCourse(){
+  adminEditCourseId=null;
+  $('am-course-label').value='';
+  $('am-course-btn').textContent='コースを追加';$('am-course-cancel').classList.add('hidden');msg($('am-course-msg'),'');
+}
+async function adminMoveCourse(id,dir){
+  const sorted=adminCourses.slice().sort((a,b)=>a.sort_order-b.sort_order);
+  const i=sorted.findIndex(c=>c.id===id);const j=i+dir;
+  if(i<0||j<0||j>=sorted.length)return;
+  const a=sorted[i],b=sorted[j];
+  const e1=await sb.from('fp_courses').update({sort_order:b.sort_order}).eq('id',a.id);
+  if(e1.error)return alert(e1.error.message);
+  const e2=await sb.from('fp_courses').update({sort_order:a.sort_order}).eq('id',b.id);
+  if(e2.error)return alert(e2.error.message);
+  adminReloadAll();
+}
+async function adminDelCourse(id){if(!confirm('このコースを削除しますか？\nこのコースの選手は「未分類」になります（選手・記録は消えません）。'))return;const {error}=await sb.from('fp_courses').delete().eq('id',id);if(error)return alert(error.message);if(id===adminEditCourseId)adminCancelEditCourse();adminReloadAll()}
+function adminRenderRunners(){
+  $('am-runner-list').innerHTML='<p class="muted">登録選手: '+adminRunners.length+'名（管理画面の表示順）</p>'+adminRunners.map((r,idx)=>{const c=mainCat(r,adminCats);const co=courseOf(r,adminCourses);return '<div class="listItem rowline"><span class="rowtext"><strong>'+esc(r.bib)+'</strong> '+esc(r.name)+' <span class="muted">'+genderLabel(r.gender)+(r.age!=null?' '+r.age+'歳':'')+' '+esc(r.team||'')+(co?' / コース:'+esc(co.label):'')+(c?' / '+esc(c.label):'')+' / '+esc(r.status)+'</span></span><span class="rowops">'+(idx>0?'<button class="small secondary" onclick="adminMoveRunner(\''+r.id+'\',-1)">↑</button>':'')+(idx<adminRunners.length-1?'<button class="small secondary" onclick="adminMoveRunner(\''+r.id+'\',1)">↓</button>':'')+'<button class="small secondary" onclick="adminEditRunner(\''+r.id+'\')">修正</button><button class="small danger" onclick="adminDelRunner(\''+r.id+'\')">削除</button></span></div>'}).join('');
+}
+async function adminSaveRunner(){
+  const bib=$('am-r-bib').value.trim(),name=$('am-r-name').value.trim();
+  if(!bib||!name)return msg($('am-r-msg'),'ゼッケンと氏名を入力してください');
+  if(adminRunners.some(r=>r.id!==adminEditRunnerId&&String(r.bib)===bib))return msg($('am-r-msg'),'ゼッケン '+bib+' は既に登録されています');
+  const age=$('am-r-age').value===''?null:parseInt($('am-r-age').value,10);
+  const vals={bib,name,gender:$('am-r-gender').value,age:isNaN(age)?null:age,team:$('am-r-team').value.trim()||null,course_id:$('am-r-course').value||null};
+  if(adminEditRunnerId){
+    const {error}=await sb.from('fp_runners').update(vals).eq('id',adminEditRunnerId);
+    if(error)return msg($('am-r-msg'),'修正エラー: '+( /duplicate|unique/i.test(error.message)?'ゼッケン '+bib+' は既に登録されています':error.message));
+    adminCancelEditRunner();msg($('am-r-msg'),'修正しました',true);adminReloadAll();return;
+  }
+  const nextOrder=adminRunners.reduce((m,r)=>Math.max(m,r.sort_order==null?-1:r.sort_order),-1)+1;
+  const {error}=await sb.from('fp_runners').insert({race_id:adminRace.id,sort_order:nextOrder,...vals});
+  if(error)return msg($('am-r-msg'),'登録エラー: '+( /duplicate|unique/i.test(error.message)?'ゼッケン '+bib+' は既に登録されています':error.message));
+  $('am-r-bib').value='';$('am-r-name').value='';$('am-r-age').value='';$('am-r-team').value='';$('am-r-course').value='';msg($('am-r-msg'),'登録しました',true);adminReloadAll();
+}
+function adminEditRunner(id){
+  const r=adminRunners.find(x=>x.id===id);if(!r)return;
+  adminEditRunnerId=id;
+  $('am-r-bib').value=r.bib;$('am-r-name').value=r.name;$('am-r-gender').value=r.gender;
+  $('am-r-age').value=r.age==null?'':r.age;$('am-r-team').value=r.team||'';$('am-r-course').value=r.course_id||'';
+  $('am-r-btn').textContent='修正を保存';$('am-r-cancel').classList.remove('hidden');
+  msg($('am-r-msg'),'ゼッケン '+r.bib+' '+r.name+' さんを修正中です');
+  $('am-r-bib').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function adminCancelEditRunner(){
+  adminEditRunnerId=null;
+  $('am-r-bib').value='';$('am-r-name').value='';$('am-r-age').value='';$('am-r-team').value='';$('am-r-course').value='';
+  $('am-r-btn').textContent='選手を追加';$('am-r-cancel').classList.add('hidden');msg($('am-r-msg'),'');
+}
+async function adminMoveRunner(id,dir){
+  const i=adminRunners.findIndex(r=>r.id===id);const j=i+dir;
+  if(i<0||j<0||j>=adminRunners.length)return;
+  const a=adminRunners[i],b=adminRunners[j];
+  const ao=a.sort_order==null?i:a.sort_order,bo=b.sort_order==null?j:b.sort_order;
+  const e1=await sb.from('fp_runners').update({sort_order:bo}).eq('id',a.id);
+  if(e1.error)return alert(e1.error.message);
+  const e2=await sb.from('fp_runners').update({sort_order:ao}).eq('id',b.id);
+  if(e2.error)return alert(e2.error.message);
+  adminReloadAll();
+}
+async function adminDeleteAllRunners(){
+  if(!adminRunners.length)return alert('選手が登録されていません');
+  const finCount=adminFinishes.length;
+  let text='このレースの選手 '+adminRunners.length+' 名を全て削除します。';
+  if(finCount)text+='\nゴール記録 '+finCount+' 件も一緒に削除されます。';
+  text+='\n本当によろしいですか？（元に戻せません）';
+  if(!confirm(text))return;
+  const fErr=await sb.from('fp_finishes').delete().eq('race_id',adminRace.id);
+  if(fErr.error)return msg($('am-r-msg'),'全削除エラー（記録）: '+fErr.error.message);
+  const {error}=await sb.from('fp_runners').delete().eq('race_id',adminRace.id);
+  if(error)return msg($('am-r-msg'),'全削除エラー: '+error.message);
+  if(adminEditRunnerId)adminCancelEditRunner();
+  msg($('am-r-msg'),'選手を全削除しました'+(finCount?'（ゴール記録 '+finCount+' 件も削除）':''),true);
+  adminReloadAll();
+}
+async function adminDelRunner(id){if(!confirm('この選手を削除しますか？（ゴール記録も削除されます）'))return;const {error}=await sb.from('fp_runners').delete().eq('id',id);if(error)return alert(error.message);if(id===adminEditRunnerId)adminCancelEditRunner();adminReloadAll()}
+async function adminImportCsv(){
+  const file=$('am-csv-file').files[0];if(!file)return msg($('am-csv-msg'),'CSVファイルを選んでください');
+  const text=await readFileText(file);const rows=parseCsv(text);
+  if(rows.length<2)return msg($('am-csv-msg'),'取り込める行がありません');
+  /* 事前検証：エラーが1件でもあれば取込を中止し、既存データは保持する */
+  const header=rows[0].map(c=>String(c||'').trim().toLowerCase());
+  const iCourse=header.findIndex(h=>['course','course_name','コース','部門','種目','クラス'].includes(h));
+  const errors=[];const seen={};const items=[];
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i];if(!r)continue;
+    if(r.every(c=>String(c||'').trim()===''))continue;
+    const lineNo=i+1;
+    const bib=String(r[0]||'').trim(),name=String(r[1]||'').trim();
+    if(!bib)errors.push(lineNo+'行目: ゼッケンがありません');
+    if(!name)errors.push(lineNo+'行目: 氏名がありません');
+    if(bib){
+      if(seen[bib])errors.push('ゼッケン '+bib+' が重複しています（'+seen[bib]+'行目と'+lineNo+'行目）');
+      else seen[bib]=lineNo;
+    }
+    const ageRaw=r[3]!==undefined?String(r[3]).trim():'';
+    let age=null;
+    if(ageRaw!==''){
+      if(isNaN(Number(ageRaw)))errors.push(lineNo+'行目: 年齢が数値ではありません（'+ageRaw+'）');
+      else age=parseInt(ageRaw,10);
+    }
+    let course_id=null;
+    if(iCourse>=0){
+      const cl=String(r[iCourse]||'').trim();
+      if(cl){const co=adminCourses.find(c=>c.label===cl);if(!co)errors.push(lineNo+'行目: コース「'+cl+'」が未登録です（先にコースを登録してください）');else course_id=co.id}
+    }
+    items.push({bib,name,gender:normGender(r[2]),age,team:String(r[4]||'').trim()||null,course_id});
+  }
+  if(errors.length){
+    $('am-csv-msg').innerHTML='<span class="err">取込を中止しました（既存データは保持されています）<br>'+errors.map(esc).join('<br>')+'</span>';
+    return;
+  }
+  if(!items.length)return msg($('am-csv-msg'),'取り込める行がありません');
+  if(!confirm('現在の選手 '+adminRunners.length+' 名とゴール記録 '+adminFinishes.length+' 件は全て削除され、このCSVの内容（'+items.length+' 名）に置き換わります。\n本当によろしいですか？（元に戻せません）'))return;
+  /* 全入れ替え：既存の記録→選手の順に全削除してから新規登録 */
+  const fErr=await sb.from('fp_finishes').delete().eq('race_id',adminRace.id);
+  if(fErr.error)return msg($('am-csv-msg'),'取込エラー（記録の削除に失敗）: '+fErr.error.message);
+  const rErr=await sb.from('fp_runners').delete().eq('race_id',adminRace.id);
+  if(rErr.error)return msg($('am-csv-msg'),'取込エラー（選手の削除に失敗）: '+rErr.error.message);
+  const payload=items.map((it,idx)=>({race_id:adminRace.id,bib:it.bib,name:it.name,gender:it.gender,age:it.age,team:it.team,course_id:it.course_id,sort_order:idx}));
+  const {error}=await sb.from('fp_runners').insert(payload);
+  if(error)return msg($('am-csv-msg'),'取込エラー（登録に失敗）: '+error.message+'\n既存データは削除済みです。CSVを修正して再度取り込んでください。');
+  if(adminEditRunnerId)adminCancelEditRunner();
+  $('am-csv-msg').innerHTML='<span class="ok">取り込みました（全入れ替え）：新規 '+items.length+' 名を登録しました</span>';
+  adminReloadAll();
+}
+async function adminSaveRace(){
+  const name=$('am-name').value.trim(),date=$('am-date').value,time=$('am-start').value,pass=$('am-pass').value.trim();
+  if(!name||!date||!time)return msg($('am-msg'),'レース名・開催日・スタート時刻を入力してください');
+  if(!/^[a-z0-9]{10}$/.test(pass))return msg($('am-msg'),'主催者パスコードは10桁の英数小文字で入力してください');
+  const cutH=parseInt($('am-cut-h').value||'0',10),cutM=parseInt($('am-cut-m').value||'0',10);
+  const upd={name,race_date:date,start_at:new Date(date+'T'+time+':00+09:00').toISOString(),cutoff_minutes:(cutH*60+cutM)>0?cutH*60+cutM:null,organizer_passcode:pass};
+  const {error}=await sb.from('fp_races').update(upd).eq('id',adminRace.id);
+  if(error)return msg($('am-msg'),'保存エラー: '+error.message);
+  Object.assign(adminRace,upd);$('am-title').textContent=name;msg($('am-msg'),'保存しました',true);
+}
+async function adminDeleteRace(){
+  if(!confirm('このレースと関連データ（選手・記録・カテゴリー）をすべて削除します。本当によろしいですか？'))return;
+  const {error}=await sb.from('fp_races').delete().eq('id',adminRace.id);
+  if(error)return alert('削除エラー: '+error.message);
+  adminRace=null;alert('レースを削除しました');showView('admin');
+}
+function adminExportRunners(){
+  let csv='bib,name,gender,age,team,course\n';
+  adminRunners.forEach(r=>{csv+=[r.bib,'"'+String(r.name).replace(/"/g,'""')+'"',r.gender,r.age==null?'':r.age,r.team||'',courseLabel(r,adminCourses)].join(',')+'\n'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=adminRace.race_code+'_runners.csv';a.click();URL.revokeObjectURL(a.href);
+}
+</script>
+
+<script>
+/* ---------- organizer ---------- */
+let orgRace=null,orgRunners=[],orgCats=[],orgFinishes=[],orgCourses=[],orgChannel=null,orgPoll=null,orgTabName='timing',resMode='overall';
+function orgCtx(){return {race:orgRace,runners:orgRunners,finishes:orgFinishes,cats:orgCats,courses:orgCourses}}
+function orgFinishedGuard(){if(orgRace&&orgRace.finished_at){msg($('org-msg'),'レースは終了（確定）しています。再開すると操作できます');return true}return false}
+function prefillOrgLogin(){
+  try{const ll=JSON.parse(localStorage.getItem('fp_last_login')||'null');
+    if(ll){if(!$('o-code').value&&ll.code)$('o-code').value=ll.code;if(!$('o-pass').value&&ll.pass)$('o-pass').value=ll.pass;}
+  }catch(e){}
+}
+async function orgLogin(){
+  const digits=$('o-code').value.replace(/[^0-9]/g,''),pass=$('o-pass').value.trim();
+  if(!/^[0-9]{6}$/.test(digits))return msg($('o-login-msg'),'レース番号は6桁の数字で入力してください');
+  if(!pass)return msg($('o-login-msg'),'パスコードを入力してください');
+  const code='FP-'+digits;
+  const {data,error}=await sb.from('fp_races').select('*').eq('race_code',code).single();
+  if(error||!data)return msg($('o-login-msg'),'レースが見つかりません');
+  if(data.organizer_passcode!==pass)return msg($('o-login-msg'),'主催者パスコードが違います');
+  try{localStorage.setItem('fp_last_login',JSON.stringify({code:digits,pass}))}catch(e){}
+  localStorage.setItem('fp_org_session',JSON.stringify({race_id:data.id}));
+  orgRace=data;enterOrgView();
+}
+async function tryRestoreOrg(){
+  let sess=null;try{sess=JSON.parse(localStorage.getItem('fp_org_session')||'null')}catch(e){}
+  if(!sess||!sess.race_id)return false;
+  const {data}=await sb.from('fp_races').select('*').eq('id',sess.race_id).single();
+  if(data){orgRace=data;enterOrgView();return true}
+  return false;
+}
+function orgLogout(){localStorage.removeItem('fp_org_session');if(orgChannel)sb.removeChannel(orgChannel);if(orgPoll)clearInterval(orgPoll);orgRace=null;qrStop();showView('home')}
+async function enterOrgView(){
+  showView('org');
+  $('org-title').textContent=orgRace.name;
+  orgTab('timing');
+  await orgRefreshAll();
+  orgSubscribe();
+  flushQueue();
+}
+async function orgRefreshAll(){
+  if(!orgRace)return;
+  syncServerTime();
+  const [c,r,f,q,co]=await Promise.all([
+    sb.from('fp_categories').select('*').eq('race_id',orgRace.id).order('sort_order'),
+    sb.from('fp_runners').select('*').eq('race_id',orgRace.id),
+    sb.from('fp_finishes').select('*').eq('race_id',orgRace.id).order('finished_at'),
+    sb.from('fp_races').select('*').eq('id',orgRace.id).single(),
+    sb.from('fp_courses').select('*').eq('race_id',orgRace.id).order('sort_order')]);
+  orgCats=c.data||[];orgRunners=(r.data||[]).sort(bibSort);orgFinishes=f.data||[];orgCourses=co.data||[];
+  if(q.data)orgRace=q.data;
+  orgRenderAll();
+}
+function orgSubscribe(){
+  if(orgChannel)sb.removeChannel(orgChannel);
+  orgChannel=sb.channel('fp-org-'+orgRace.id)
+    .on('postgres_changes',{event:'*',schema:'public',table:'fp_finishes',filter:'race_id=eq.'+orgRace.id},()=>orgRefreshAll())
+    .on('postgres_changes',{event:'*',schema:'public',table:'fp_runners',filter:'race_id=eq.'+orgRace.id},()=>orgRefreshAll())
+    .subscribe();
+  if(orgPoll)clearInterval(orgPoll);
+  orgPoll=setInterval(()=>{if(orgRace)orgRefreshAll()},30000);
+}
+function orgRenderAll(){
+  if(!orgRace)return;
+  $('org-title').textContent=orgRace.name;
+  const st=$('org-state');
+  if(orgRace.finished_at){st.textContent='終了（確定）';st.className='pill fin'}else{st.textContent='開催中';st.className='pill'}
+  $('org-meta').textContent=orgRace.race_code+'／'+orgRace.race_date+' スタート '+fmtClock(raceStart(orgRace))+(orgRace.cutoff_minutes?'／制限時間 '+Math.floor(orgRace.cutoff_minutes/60)+'時間'+(orgRace.cutoff_minutes%60?orgRace.cutoff_minutes%60+'分':''):'／制限時間なし');
+  renderQueueBanner();
+  timingRender();orgRenderEntry();orgRenderResults();orgRenderSettings();
+}
+function orgTab(name){
+  orgTabName=name;
+  ['timing','entry','results','settings'].forEach(x=>{
+    $('orgtab-'+x).classList.toggle('hidden',x!==name);
+    $('tabbtn-'+x).classList.toggle('active',x===name);});
+  if(name==='timing'){const inp=$('tm-bibdisp');if(inp)inp.focus&&inp.focus()}
+}
+/* ----- timing ----- */
+let tmBib='';
+function buildKeypad(){
+  const keys=['1','2','3','4','5','6','7','8','9','C','0','⌫'];
+  $('tm-keypad').innerHTML=keys.map(k=>'<button onclick="keyPress(\''+k+'\')">'+k+'</button>').join('');
+}
+function keyPress(k){
+  if(k==='C')tmBib='';else if(k==='⌫')tmBib=tmBib.slice(0,-1);else if(tmBib.length<8)tmBib+=k;
+  timingPreview();
+}
+document.addEventListener('keydown',e=>{
+  if(!orgRace||orgTabName!=='timing'||$('view-org').classList.contains('hidden'))return;
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA')return;
+  if(/^[0-9]$/.test(e.key))keyPress(e.key);
+  else if(e.key==='Backspace')keyPress('⌫');
+  else if(e.key==='Enter'){e.preventDefault();timingRecord()}
+});
+function tmRunner(){return orgRunners.find(r=>String(r.bib)===tmBib)}
+function tmFinishOf(r){return orgFinishes.find(f=>f.runner_id===r.id&&!f.cancelled_at)}
+function timingPreview(){
+  $('tm-bibdisp').textContent=tmBib||'―';
+  const pv=$('tm-preview'),btn=$('tm-record');
+  if(!tmBib){pv.innerHTML='ゼッケン番号を入力してください';btn.disabled=true;return}
+  const r=tmRunner();
+  if(!r){pv.innerHTML='<span class="err">エントリーにありません</span>';btn.disabled=true;return}
+  const c=mainCat(r,orgCats);const co=courseOf(r,orgCourses);
+  const base='<strong>'+esc(r.name)+'</strong>'+(co?' <span class="pill" style="font-size:15px;font-weight:700">'+esc(co.label)+'</span>':'')+'（'+genderLabel(r.gender)+(r.age!=null?' '+r.age+'歳':'')+(c?' / '+esc(c.label):'')+'）'+(r.team?' '+esc(r.team):'');
+  const f=tmFinishOf(r);
+  if(f){pv.innerHTML=base+'<br><span class="err">記録済み '+fmtClock(new Date(f.finished_at))+'（'+fmtElapsed(new Date(f.finished_at)-raceStart(orgRace))+'）</span>';btn.disabled=true;return}
+  if(r.status==='dns'){pv.innerHTML=base+'<br><span class="err">DNS（出走せず）登録済みです</span>';btn.disabled=true;return}
+  if(r.status==='dnf'){pv.innerHTML=base+'<br><span class="err">DNF（途中棄権）登録済みです</span>';btn.disabled=true;return}
+  if(!raceStarted(orgRace)){pv.innerHTML=base+'<br><span class="err">スタート（'+startLabel(orgRace)+'）前は計測できません</span>';btn.disabled=true;return}
+  pv.innerHTML=base;btn.disabled=!!orgRace.finished_at;
+}
+function timingRender(){
+  if(!orgRace)return;
+  const res=computeResults(orgRace,orgRunners,orgFinishes,orgCats,orgCourses);
+  const entered=orgRunners.filter(r=>r.status!=='dns').length;
+  const done=orgFinishes.filter(f=>!f.cancelled_at).length;
+  $('tm-progress').innerHTML='ゴール <strong>'+done+'</strong> / 出走 '+entered+' 名（エントリー '+orgRunners.length+' 名）';
+  timingPreview();
+  const recent=orgFinishes.filter(f=>!f.cancelled_at).slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,15);
+  $('tm-recent').innerHTML=recent.length?recent.map(f=>{const r=orgRunners.find(x=>x.id===f.runner_id);if(!r)return '';const o=isOver(orgRace,f);const co=courseOf(r,orgCourses);
+    return '<div class="listItem rowline"><span class="rowtext"><strong>'+esc(r.bib)+'</strong> '+esc(r.name)+(co?' <span class="pill">'+esc(co.label)+'</span>':'')+' <span class="muted">'+fmtClock(new Date(f.finished_at))+'／'+fmtElapsed(new Date(f.finished_at)-raceStart(orgRace))+'</span>'+(o?' <span class="pill dnf">DNF</span>':'')+'</span><span class="rowops"><button class="small danger" onclick="timingCancel(\''+f.id+'\')">取消</button></span></div>'}).join(''):'<p class="muted">まだゴール記録がありません。</p>';
+  const last=orgFinishes.filter(f=>!f.cancelled_at).slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0];
+  $('tm-undo').disabled=!last||!!orgRace.finished_at;
+  if(last){const r=orgRunners.find(x=>x.id===last.runner_id);$('tm-undo').textContent='直前の記録を取り消す（'+(r?r.bib+' '+r.name:'')+'）'}else $('tm-undo').textContent='直前の記録を取り消す';
+}
+setInterval(()=>{
+  const now=serverNow();
+  if(orgRace&&!$('view-org').classList.contains('hidden')){
+    $('tm-clock').textContent=fmtClock(now);
+    const el=now-raceStart(orgRace);
+    let txt='スタートから '+fmtElapsed(el);
+    if(orgRace.cutoff_minutes){const remain=raceStart(orgRace).getTime()+orgRace.cutoff_minutes*60000-now.getTime();txt+='／制限時間まで '+(remain>=0?fmtElapsed(remain):'超過 '+fmtElapsed(-remain));if(remain<10*60000&&remain>=0)txt='⚠ '+txt}
+    $('tm-elapsed').textContent=orgRace.finished_at?'レース終了（確定）':txt;
+    timingPreview();
+  }
+},500);
+let tmSending=false;
+async function timingRecord(){
+  if(tmSending||orgFinishedGuard())return;
+  if(!raceStarted(orgRace)){msg($('tm-msg'),'スタート（'+startLabel(orgRace)+'）前は計測できません');return}
+  const r=tmRunner();if(!r||tmFinishOf(r))return;
+  tmSending=true;$('tm-record').disabled=true;
+  const pressedAt=new Date().toISOString();
+  try{
+    const {data,error}=await sb.from('fp_finishes').insert({race_id:orgRace.id,runner_id:r.id,source:'timer'}).select().single();
+    if(error)throw error;
+    const res=computeResults(orgRace,orgRunners,orgFinishes.concat([data]),orgCats,orgCourses);
+    const rk=res.overallRank[r.id];
+    const o=isOver(orgRace,data);const co=courseOf(r,orgCourses);
+    $('tm-confirm').innerHTML='<div class="confirm">ゼッケン '+esc(r.bib)+' '+esc(r.name)+' さん'+(co?'<br>'+esc(co.label):'')+'<br>記録 '+fmtElapsed(new Date(data.finished_at)-raceStart(orgRace))+(rk?'（'+(rk.group?esc(rk.group)+' ':'')+'暫定 '+rk.rank+' 位）':'')+(o?' <span class="pill dnf">DNF</span>':'')+'</div>';
+    if(navigator.vibrate)navigator.vibrate(120);
+    tmBib='';await orgRefreshAll();
+    setTimeout(()=>{if($('tm-confirm'))$('tm-confirm').innerHTML=''},6000);
+  }catch(e){
+    if(/duplicate|unique/i.test(e.message||'')){msg($('tm-msg'),'既に記録済みです（二重登録を防止しました）');await orgRefreshAll()}
+    else{
+      queuePush(r,pressedAt);
+      $('tm-confirm').innerHTML='<div class="confirm" style="background:#fde2e0">通信できませんでした。未送信として保存しました（ゼッケン '+esc(r.bib)+' '+esc(r.name)+'）</div>';
+      tmBib='';timingPreview();renderQueueBanner();
+    }
+  }
+  tmSending=false;timingPreview();
+}
+async function timingCancel(id){
+  if(orgFinishedGuard())return;
+  if(!confirm('このゴール記録を取り消しますか？'))return;
+  const {error}=await sb.from('fp_finishes').update({cancelled_at:new Date().toISOString()}).eq('id',id);
+  if(error)return msg($('tm-msg'),'取り消しエラー: '+error.message);
+  msg($('tm-msg'),'取り消しました',true);orgRefreshAll();
+}
+function timingUndoLast(){
+  const last=orgFinishes.filter(f=>!f.cancelled_at).slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0];
+  if(last)timingCancel(last.id);
+}
+/* ----- offline queue ----- */
+function queueKey(){return 'fp_queue_'+orgRace.id}
+function loadQueue(){try{return JSON.parse(localStorage.getItem(queueKey())||'[]')}catch(e){return[]}}
+function saveQueue(q){localStorage.setItem(queueKey(),JSON.stringify(q))}
+function queuePush(runner,pressedAt){const q=loadQueue();q.push({runner_id:runner.id,bib:runner.bib,pressed_at:pressedAt});saveQueue(q)}
+function renderQueueBanner(){
+  if(!orgRace)return;const q=loadQueue();const b=$('org-queue-banner');
+  if(q.length){b.textContent='未送信の記録 '+q.length+' 件（電波が回復すると自動送信します）';b.classList.remove('hidden')}
+  else b.classList.add('hidden');
+}
+let flushing=false;
+async function flushQueue(){
+  if(!orgRace||flushing)return;const q=loadQueue();if(!q.length)return;flushing=true;
+  const remain=[];
+  for(const item of q){
+    try{
+      const {error}=await sb.from('fp_finishes').insert({race_id:orgRace.id,runner_id:item.runner_id,finished_at:item.pressed_at,source:'timer'});
+      if(error&&!/duplicate|unique/i.test(error.message))remain.push(item);
+    }catch(e){remain.push(item)}
+  }
+  saveQueue(remain);flushing=false;renderQueueBanner();
+  if(remain.length!==q.length)orgRefreshAll();
+}
+window.addEventListener('online',()=>flushQueue());
+setInterval(()=>{if(orgRace)flushQueue()},60000);
+/* ----- QR ----- */
+let qrScanner=null,qrOn=false;
+async function qrToggle(){
+  if(qrOn){await qrStop();return}
+  const el=$('qr-reader');el.classList.remove('hidden');
+  try{
+    qrScanner=new Html5Qrcode('qr-reader');
+    qrOn=true;$('tm-qrbtn').textContent='QR読み取りを止める';
+    await qrScanner.start({facingMode:'environment'},{fps:10,qrbox:{width:220,height:220}},
+      txt=>{
+        const bib=String(txt||'').trim();
+        if(!/^[0-9A-Za-z-]+$/.test(bib)||bib.length>12)return;
+        tmBib=bib;timingPreview();
+        if(orgRace&&tmRunner()&&!raceStarted(orgRace))msg($('tm-msg'),'スタート（'+startLabel(orgRace)+'）前は記録できません');
+        if(navigator.vibrate)navigator.vibrate(60);
+        if(!$('tm-qr-cont').checked)qrStop();
+      },()=>{});
+  }catch(e){el.classList.add('hidden');qrOn=false;msg($('tm-msg'),'カメラを起動できませんでした: '+(e.message||e)+'（テンキー入力をご利用ください）')}
+}
+async function qrStop(){
+  if(qrScanner&&qrOn){try{await qrScanner.stop();qrScanner.clear()}catch(e){}}
+  qrOn=false;$('qr-reader').classList.add('hidden');
+  const b=$('tm-qrbtn');if(b)b.textContent='QR読み取り';
+}
+/* ----- entry ----- */
+function orgRenderEntry(){
+  if(!orgRace)return;
+  const q=($('en-search').value||'').trim();
+  const unfin=$('en-unfinished').checked;
+  const res=computeResults(orgRace,orgRunners,orgFinishes,orgCats,orgCourses);
+  let list=orgRunners.slice();
+  if(unfin)list=list.filter(r=>r.status==='entered'&&!res.byRunner[r.id]);
+  if(q)list=list.filter(r=>String(r.bib).includes(q)||r.name.includes(q));
+  $('en-count').textContent='表示 '+list.length+' 名／全 '+orgRunners.length+' 名';
+  $('en-list').innerHTML=list.map(r=>{
+    const f=res.byRunner[r.id];const c=mainCat(r,orgCats);const co=courseOf(r,orgCourses);
+    const state=f?'<span class="pill fin">ゴール '+fmtElapsed(new Date(f.finished_at)-raceStart(orgRace))+'</span>':(r.status==='dns'?'<span class="pill dns">DNS</span>':r.status==='dnf'?'<span class="pill dnf">DNF</span>':'<span class="pill">出走予定</span>');
+    let btns='';
+    if(!f&&!orgRace.finished_at){
+      if(r.status==='entered')btns='<button class="small secondary" onclick="orgSetStatus(\''+r.id+'\',\'dns\')">DNS</button><button class="small secondary" onclick="orgSetStatus(\''+r.id+'\',\'dnf\')">DNF</button>';
+      else btns='<button class="small secondary" onclick="orgSetStatus(\''+r.id+'\',\'entered\')">登録を解除</button>';
+    }
+    return '<div class="listItem enrow"><span class="en-bib">'+esc(r.bib)+'</span><span class="en-main"><strong>'+esc(r.name)+'</strong> <span class="muted">'+genderLabel(r.gender)+(r.age!=null?' '+r.age+'歳':'')+' '+esc(r.team||'')+(co?' / '+esc(co.label):'')+(c?' / '+esc(c.label):'')+(r.age!=null&&!c?' / <span class="err">カテゴリー未分類</span>':'')+'</span></span><span class="en-state">'+state+'</span><span class="en-ops">'+btns+'</span></div>'}).join('')||'<p class="muted">該当する選手がいません。</p>';
+}
+async function orgSetStatus(id,status){
+  if(orgFinishedGuard())return;
+  const {error}=await sb.from('fp_runners').update({status}).eq('id',id);
+  if(error)return msg($('org-msg'),'変更エラー: '+error.message);
+  orgRefreshAll();
+}
+/* ----- results (org) ----- */
+function orgRenderResults(){
+  if(!orgRace)return;
+  const modes=[['overall','総合'],['male','男子'],['female','女子']];
+  if(orgCats.length)modes.push(['cats','カテゴリー別']);
+  $('res-tabs').innerHTML=modes.map(m=>'<button class="'+(resMode===m[0]?'active':'')+'" onclick="resMode=\''+m[0]+'\';orgRenderResults()">'+m[1]+'</button>').join('');
+  let h=resultsSectionsHtml(orgCtx(),resMode);
+  const res=computeResults(orgRace,orgRunners,orgFinishes,orgCats,orgCourses);
+  const active=res.ranked.concat(res.over);
+  if(active.length){
+    h+='<h3>記録の修正・取り消し</h3>'+active.map(x=>'<div class="listItem rowline"><span class="rowtext"><strong>'+esc(x.runner.bib)+'</strong> '+esc(x.runner.name)+' <span class="muted">'+fmtClock(new Date(x.fin.finished_at))+'／'+fmtElapsed(new Date(x.fin.finished_at)-raceStart(orgRace))+'</span>'+(x.fin.source==='edited'?' <span class="pill">修正済み</span>':'')+'</span><span class="rowops"><button class="small secondary" onclick="orgEditFinish(\''+x.fin.id+'\')">時刻修正</button><button class="small danger" onclick="timingCancel(\''+x.fin.id+'\')">取消</button></span></div>').join('');
+  }
+  $('res-body').innerHTML=h;
+  const cancelled=res.cancelled;
+  $('res-cancelled').innerHTML=cancelled.length?'<h3>取り消し済みの記録</h3>'+cancelled.map(f=>{const r=orgRunners.find(x=>x.id===f.runner_id);return '<div class="listItem rowline"><span class="rowtext"><strong>'+esc(r?r.bib:'?')+'</strong> '+esc(r?r.name:'')+' <span class="muted">'+fmtClock(new Date(f.finished_at))+'</span></span><span class="rowops"><button class="small secondary" onclick="orgRestoreFinish(\''+f.id+'\')">復活</button></span></div>'}).join(''):'';
+}
+async function orgEditFinish(id){
+  if(orgFinishedGuard())return;
+  const f=orgFinishes.find(x=>x.id===id);if(!f)return;
+  const cur=fmtClock(new Date(f.finished_at));
+  const v=prompt('ゴール時刻を入力してください（HH:MM:SS）',cur);if(!v)return;
+  const d=parseTimeOnDate(orgRace,v);if(!d)return msg($('org-msg'),'時刻の形式が正しくありません');
+  const over=orgRace.cutoff_minutes?(d-raceStart(orgRace))>orgRace.cutoff_minutes*60000:false;
+  const {error}=await sb.from('fp_finishes').update({finished_at:d.toISOString(),source:'edited',edited_at:new Date().toISOString(),is_over_cutoff:over}).eq('id',id);
+  if(error)return msg($('org-msg'),'修正エラー: '+error.message);
+  msg($('org-msg'),'修正しました',true);orgRefreshAll();
+}
+async function orgRestoreFinish(id){
+  if(orgFinishedGuard())return;
+  const {error}=await sb.from('fp_finishes').update({cancelled_at:null}).eq('id',id);
+  if(error)return msg($('org-msg'),'復活エラー: '+error.message+'（既に別の有効な記録がある場合は復活できません）');
+  orgRefreshAll();
+}
+async function orgManualAdd(){
+  if(orgFinishedGuard())return;
+  const bib=$('res-add-bib').value.trim(),timeStr=$('res-add-time').value.trim();
+  const r=orgRunners.find(x=>String(x.bib)===bib);
+  if(!r)return msg($('org-msg'),'ゼッケン '+bib+' の選手が見つかりません');
+  if(orgFinishes.some(f=>f.runner_id===r.id&&!f.cancelled_at))return msg($('org-msg'),'既に記録があります');
+  const d=parseTimeOnDate(orgRace,timeStr);if(!d)return msg($('org-msg'),'ゴール時刻を HH:MM:SS で入力してください');
+  const over=orgRace.cutoff_minutes?(d-raceStart(orgRace))>orgRace.cutoff_minutes*60000:false;
+  const {error}=await sb.from('fp_finishes').insert({race_id:orgRace.id,runner_id:r.id,finished_at:d.toISOString(),source:'manual',is_over_cutoff:over});
+  if(error)return msg($('org-msg'),'追加エラー: '+error.message);
+  $('res-add-bib').value='';$('res-add-time').value='';msg($('org-msg'),'手動追加しました',true);orgRefreshAll();
+}
+/* ----- settings ----- */
+function orgRenderSettings(){
+  if(!orgRace)return;
+  $('set-info').innerHTML='<p>レース名：<strong>'+esc(orgRace.name)+'</strong><br>レース番号：'+esc(orgRace.race_code)+'<br>開催日：'+esc(orgRace.race_date)+'／スタート：'+fmtClock(raceStart(orgRace))+'<br>状態：'+(orgRace.finished_at?'終了（リザルト確定）':'開催中')+'</p><p class="muted">レース情報の変更は管理者画面から行います。</p>';
+  $('set-puburl').value=location.origin+location.pathname+'?r='+orgRace.public_token;
+  $('set-finish-btn').classList.toggle('hidden',!!orgRace.finished_at);
+  $('set-reopen-btn').classList.toggle('hidden',!orgRace.finished_at);
+}
+async function orgFinishRace(){
+  if(!confirm('レースを終了してリザルトを確定しますか？\n終了後は計測入力・修正・ステータス変更ができなくなります。（再開も可能です）'))return;
+  const now=new Date().toISOString();
+  const {error}=await sb.from('fp_races').update({finished_at:now}).eq('id',orgRace.id);
+  if(error)return msg($('org-msg'),'終了エラー: '+error.message);
+  orgRace.finished_at=now;msg($('org-msg'),'レースを終了しました',true);orgRenderAll();
+}
+async function orgReopenRace(){
+  if(!confirm('レースを再開しますか？\n確定が取り消され、計測・修正が再び可能になります'))return;
+  const {error}=await sb.from('fp_races').update({finished_at:null}).eq('id',orgRace.id);
+  if(error)return msg($('org-msg'),'再開エラー: '+error.message);
+  orgRace.finished_at=null;msg($('org-msg'),'レースを再開しました',true);orgRenderAll();
+}
+</script>
+
+<script>
+/* ---------- public results ---------- */
+let pubRace=null,pubRunners=[],pubCats=[],pubFinishes=[],pubCourses=[],pubMode='overall',pubChannel=null,pubPoll=null;
+function pubCtx(){return {race:pubRace,runners:pubRunners,finishes:pubFinishes,cats:pubCats,courses:pubCourses}}
+async function pubOpenByCode(){
+  const digits=$('pub-code').value.replace(/[^0-9]/g,'');
+  if(!/^[0-9]{6}$/.test(digits))return msg($('pub-open-msg'),'レース番号は6桁の数字で入力してください');
+  const code='FP-'+digits;
+  const {data,error}=await sb.from('fp_races').select('public_token').eq('race_code',code).single();
+  if(error||!data)return msg($('pub-open-msg'),'レースが見つかりません');
+  location.search='?r='+data.public_token;
+}
+async function pubInit(token){
+  const {data,error}=await sb.from('fp_races').select('*').eq('public_token',token).single();
+  if(error||!data){document.querySelector('main').innerHTML='<div class="card"><h2>リザルトが見つかりません</h2><p class="muted">URLをご確認ください。</p></div>';return}
+  pubRace=data;showView('public');
+  await pubRefresh();
+  if(pubChannel)sb.removeChannel(pubChannel);
+  pubChannel=sb.channel('fp-pub-'+pubRace.id)
+    .on('postgres_changes',{event:'*',schema:'public',table:'fp_finishes',filter:'race_id=eq.'+pubRace.id},()=>pubRefresh())
+    .on('postgres_changes',{event:'*',schema:'public',table:'fp_runners',filter:'race_id=eq.'+pubRace.id},()=>pubRefresh())
+    .subscribe();
+  if(pubPoll)clearInterval(pubPoll);
+  pubPoll=setInterval(()=>pubRefresh(),30000);
+}
+async function pubRefresh(){
+  if(!pubRace)return;
+  const [c,r,f,q,co]=await Promise.all([
+    sb.from('fp_categories').select('*').eq('race_id',pubRace.id).order('sort_order'),
+    sb.from('fp_runners').select('id,bib,name,gender,age,team,status,course_id').eq('race_id',pubRace.id),
+    sb.from('fp_finishes').select('*').eq('race_id',pubRace.id).is('cancelled_at',null).order('finished_at'),
+    sb.from('fp_races').select('*').eq('id',pubRace.id).single(),
+    sb.from('fp_courses').select('*').eq('race_id',pubRace.id).order('sort_order')]);
+  pubCats=c.data||[];pubRunners=(r.data||[]).sort(bibSort);pubFinishes=f.data||[];pubCourses=co.data||[];
+  if(q.data)pubRace=q.data;
+  pubRender();
+}
+function pubRender(){
+  if(!pubRace)return;
+  $('pub-title').textContent=pubRace.name+' リザルト';
+  $('pub-meta').textContent=pubRace.race_date+'／スタート '+fmtClock(raceStart(pubRace))+(pubRace.cutoff_minutes?'／制限時間 '+Math.floor(pubRace.cutoff_minutes/60)+'時間'+(pubRace.cutoff_minutes%60?pubRace.cutoff_minutes%60+'分':''):'')+'／'+(pubRace.finished_at?'確定':'速報（開催中）');
+  const modes=[['overall','総合'],['male','男子'],['female','女子']];
+  if(pubCats.length)modes.push(['cats','カテゴリー別']);
+  $('pub-tabs').innerHTML=modes.map(m=>'<button class="'+(pubMode===m[0]?'active':'')+'" onclick="pubMode=\''+m[0]+'\';pubRender()">'+m[1]+'</button>').join('');
+  let h=resultsSectionsHtml(pubCtx(),pubMode);
+  const q=($('pub-search').value||'').trim();
+  if(q){
+    const res=computeResults(pubRace,pubRunners,pubFinishes,pubCats,pubCourses);
+    const hit=res.rows.filter(x=>String(x.runner.bib)===q||x.runner.name.includes(q));
+    if(hit.length){
+      h='<div class="card" style="background:#eef7f0"><h3>検索結果</h3>'+hit.map(x=>{const rk=res.overallRank[x.runner.id];const co=courseOf(x.runner,pubCourses);return '<p><strong>'+esc(x.runner.bib)+' '+esc(x.runner.name)+'</strong>'+(co?'（'+esc(co.label)+'）':'')+' '+(x.state==='fin'?'記録 '+fmtElapsed(new Date(x.fin.finished_at)-raceStart(pubRace))+(rk?'／'+(rk.group?esc(rk.group)+'総合':'総合')+' '+rk.rank+' 位':''):x.state==='over'?'DNF 記録 '+fmtElapsed(new Date(x.fin.finished_at)-raceStart(pubRace)):x.state==='dnf'?'DNF（途中棄権）':x.state==='dns'?'DNS（出走せず）':'未ゴール')+'</p>'}).join('')+'</div>'+h;
+    }else h='<p class="err">「'+esc(q)+'」に一致する選手が見つかりませんでした。</p>'+h;
+  }
+  $('pub-body').innerHTML=h;
+  $('pub-updated').textContent='最終更新 '+fmtClock(new Date())+'（自動更新中）';
+}
+/* ---------- init ---------- */
+buildKeypad();
+(async function(){
+  const token=new URLSearchParams(location.search).get('r');
+  if(token){pubInit(token);return}
+  const restored=await tryRestoreOrg();
+  if(!restored)showView('home');
+})();
+</script>
+</body>
+</html>
